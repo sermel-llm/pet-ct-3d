@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Динамика размеров очагов по ПЭТ/КТ — 3D-модель</title>
+<style>
+:root{--bg:#faf9f5;--fg:#1f1e1d;--muted:#6b6a65;--line:#e0ddd4;--card:#fff;--acc:#1D9E75}
+@media (prefers-color-scheme:dark){:root{--bg:#1f1e1d;--fg:#ecebe6;--muted:#a3a19a;--line:#3a3936;--card:#262624}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.5}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;font-weight:500;margin:0 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+.tab{background:none;border:none;border-bottom:2px solid transparent;padding:10px 14px;font:inherit;font-size:15px;color:var(--muted);cursor:pointer}
+.tab[aria-selected=true]{color:var(--fg);border-color:var(--acc)}
+.view{width:100%;height:460px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:grab;touch-action:none;overflow:hidden}
+.ctrl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:12px 0;font-size:14px;color:var(--muted)}
+.ctrl .sp{flex:1}
+button.b{font:inherit;font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);cursor:pointer}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--muted)}
+td.n{font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--muted);margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Динамика размеров очагов по ПЭТ/КТ</h1>
+<p class="sub">Лимфома Ходжкина, средостение. Начало лечения — 01.07.2026. Условная 3D-модель по размерам из протоколов.</p>
+
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" aria-selected="true" data-k="mass">Образование переднего средостения (основной очаг)</button>
+  <button class="tab" role="tab" aria-selected="false" data-k="nodes">Паратрахеальный конгломерат лимфоузлов</button>
+</div>
+
+<div id="view" class="view"></div>
+<div class="ctrl">
+  <label><input type="checkbox" data-i="0" checked> <span class="dot" style="background:#D85A30"></span>10.06.2026 — до лечения</label>
+  <label><input type="checkbox" data-i="1" checked> <span class="dot" style="background:#BA7517"></span>02.09.2026</label>
+  <label><input type="checkbox" data-i="2" checked> <span class="dot" style="background:#1D9E75"></span>28.10.2026</label>
+  <span class="sp"></span>
+  <button class="b" data-v="front">Спереди</button>
+  <button class="b" data-v="top">Сверху</button>
+  <button class="b" data-v="side">Сбоку</button>
+  <button class="b" data-v="iso">3D</button>
+</div>
+
+<table>
+  <thead><tr><th>Дата</th><th>Размеры, мм</th><th>Объём*, см³</th><th>Изменение объёма</th><th>SUVmax</th></tr></thead>
+  <tbody id="tb"></tbody>
+</table>
+
+<p class="note">Перетаскивайте модель для вращения, колесо мыши или жест — масштаб. Сетка — шаг 1 см.
+Оси: ширина — поперечный размер (слева-направо), высота — вертикальный (голова-ноги), глубина — передне-задний.
+* Объём оценён по формуле эллипсоида (a·b·c·π/6), это приближение: реальная форма очагов неровная.
+Для паратрахеального конгломерата в протоколах указано только два размера — вертикальный размер принят условно.
+Модель не заменяет снимки и заключение врача.</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const DATA={
+  mass:{dates:['10.06.2026','02.09.2026','28.10.2026'],
+    // [передне-задний, поперечный, вертикальный]
+    dims:[[47,121,95],[22,75,93],[17,59,93]], suv:['11','1,2','1,3'], h:null},
+  nodes:{dates:['10.06.2026','02.09.2026','28.10.2026'],
+    dims:[[70,73,null],[22,41,null],[20,35,null]], suv:['6,4','1,2','1,3'], h:[60,25,22]}
+};
+const COLS=[0xD85A30,0xBA7517,0x1D9E75];
+const el=document.getElementById('view');
+const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true});
+r.setPixelRatio(devicePixelRatio);el.appendChild(r.domElement);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(40,1,1,3000);
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+const dl=new THREE.DirectionalLight(0xffffff,0.7);dl.position.set(150,200,250);scene.add(dl);
+const root=new THREE.Group();scene.add(root);
+let content=new THREE.Group();root.add(content);
+let groups=[];
+const vis=[true,true,true];
+
+function ellipsoid(sx,sy,sz,c,i){
+  const out=new THREE.Group();
+  const mat=i===2?new THREE.MeshPhongMaterial({color:c,shininess:40})
+    :new THREE.MeshPhongMaterial({color:c,transparent:true,opacity:i===0?0.18:0.35,depthWrite:false});
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.5,64,40),mat);m.scale.set(sx,sy,sz);out.add(m);
+  if(i!==2){const w=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.SphereGeometry(0.5,18,12)),
+    new THREE.LineBasicMaterial({color:c,transparent:true,opacity:0.45}));w.scale.set(sx,sy,sz);out.add(w);}
+  return out;
+}
+function vol(a,b,c){return a*b*c*Math.PI/6/1000}
+
+let dist=300;
+function build(k){
+  root.remove(content);content=new THREE.Group();root.add(content);groups=[];
+  const d=DATA[k];let maxY=0,maxW=0;
+  d.dims.forEach((x,i)=>{
+    const ap=x[0],tr=x[1],cc=x[2]??d.h[i];
+    maxY=Math.max(maxY,cc);maxW=Math.max(maxW,tr,ap);
+    const g=ellipsoid(tr,cc,ap,COLS[i],i);g.visible=vis[i];groups.push(g);content.add(g);
+  });
+  const size=Math.ceil(Math.max(maxW,maxY)/10)*10+40;
+  const grid=new THREE.GridHelper(size,size/10,dark?0x555555:0xbbbbbb,dark?0x333333:0xdddddd);
+  grid.position.y=-maxY/2-8;content.add(grid);
+  dist=size*2.1;
+  const tb=document.getElementById('tb');tb.innerHTML='';
+  const v0=vol(...d.dims[0].map((v,j)=>v??d.h[0]));
+  d.dims.forEach((x,i)=>{
+    const dims=x[2]==null?`${x[0]} × ${x[1]}`:`${x[0]} × ${x[1]} × ${x[2]}`;
+    const v=vol(x[0],x[1],x[2]??d.h[i]);
+    const vtxt=x[2]==null?'—':v.toFixed(0);
+    let ch='—';
+    if(i>0){ if(x[2]==null){const a0=d.dims[0][0]*d.dims[0][1],a=x[0]*x[1];ch=`площадь −${Math.round((1-a/a0)*100)}%`;}
+      else ch=`−${Math.round((1-v/v0)*100)}% от исходного`;}
+    tb.insertAdjacentHTML('beforeend',`<tr><td><span class="dot" style="background:#${COLS[i].toString(16).padStart(6,'0')}"></span>${d.dates[i]}</td><td class="n">${dims}</td><td class="n">${vtxt}</td><td class="n">${ch}</td><td class="n">${d.suv[i]}</td></tr>`);
+  });
+  draw();
+}
+
+let rx=0.35,ry=-0.6;
+function draw(){cam.position.set(0,0,dist);cam.lookAt(0,0,0);root.rotation.set(rx,ry,0);r.render(scene,cam);}
+function resize(){const w=el.clientWidth,h=el.clientHeight;r.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();draw();}
+new ResizeObserver(resize).observe(el);
+
+let drag=null;
+el.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId);el.style.cursor='grabbing'});
+el.addEventListener('pointermove',e=>{if(!drag)return;ry+=(e.clientX-drag[0])*0.01;rx+=(e.clientY-drag[1])*0.01;
+  rx=Math.max(-1.57,Math.min(1.57,rx));drag=[e.clientX,e.clientY];draw()});
+el.addEventListener('pointerup',()=>{drag=null;el.style.cursor='grab'});
+el.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(80,Math.min(1200,dist*(1+e.deltaY*0.001)));draw()},{passive:false});
+
+document.querySelectorAll('[data-i]').forEach(cb=>cb.addEventListener('change',e=>{
+  const i=+e.target.dataset.i;vis[i]=e.target.checked;groups[i].visible=vis[i];draw();}));
+const VIEWS={front:[0,0],top:[Math.PI/2,0],side:[0,-Math.PI/2],iso:[0.35,-0.6]};
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{[rx,ry]=VIEWS[b.dataset.v];draw()}));
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));
+  build(t.dataset.k);}));
+build('mass');
+</script>
+</body>
+</html>

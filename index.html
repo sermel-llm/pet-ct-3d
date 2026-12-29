@@ -42,6 +42,7 @@ td.n{font-variant-numeric:tabular-nums}
   <label><input type="checkbox" data-i="0" checked> <span class="dot" style="background:#D85A30"></span>10.06.2026 — до лечения</label>
   <label><input type="checkbox" data-i="1" checked> <span class="dot" style="background:#BA7517"></span>02.09.2026</label>
   <label><input type="checkbox" data-i="2" checked> <span class="dot" style="background:#1D9E75"></span>28.10.2026</label>
+  <label><input type="checkbox" data-i="3" checked> <span class="dot" style="background:#7F77DD"></span>24.12.2026 — после 6 курсов</label>
   <span class="sp"></span>
   <button class="b" data-v="front">Спереди</button>
   <button class="b" data-v="top">Сверху</button>
@@ -50,7 +51,7 @@ td.n{font-variant-numeric:tabular-nums}
 </div>
 
 <table>
-  <thead><tr><th>Дата</th><th>Размеры, мм</th><th>Объём*, см³</th><th>Изменение объёма</th><th>SUVmax</th></tr></thead>
+  <thead><tr><th>Дата</th><th>Размеры, мм</th><th>Объём*, см³</th><th>Изменение</th><th>SUVmax</th></tr></thead>
   <tbody id="tb"></tbody>
 </table>
 
@@ -58,19 +59,26 @@ td.n{font-variant-numeric:tabular-nums}
 Оси: ширина — поперечный размер (слева-направо), высота — вертикальный (голова-ноги), глубина — передне-задний.
 * Объём оценён по формуле эллипсоида (a·b·c·π/6), это приближение: реальная форма очагов неровная.
 Для паратрахеального конгломерата в протоколах указано только два размера — вертикальный размер принят условно.
+<br><br><b>24.12.2026:</b> для образования средостения в протоколе указаны только два размера (45 × 35 мм), без указания осей, и описано слияние с паратрахеальным конгломератом.
+В модели 45 мм принято за поперечный размер, 35 мм — за передне-задний, а вертикальный (93 мм) условно перенесён с 28.10.2026. Объём поэтому не рассчитан.
+Напрямую сравнивать эти размеры с октябрьскими (17 × 59 × 93 мм) нельзя: увеличенная толщина на модели может отражать другой способ измерения. Заключение протокола — стабилизация, полный метаболический ответ (Deauville 2).<br><br>
 Модель не заменяет снимки и заключение врача.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const DATA={
-  mass:{dates:['10.06.2026','02.09.2026','28.10.2026'],
+  mass:{dates:['10.06.2026','02.09.2026','28.10.2026','24.12.2026'],
     // [передне-задний, поперечный, вертикальный]
-    dims:[[47,121,95],[22,75,93],[17,59,93]], suv:['11','1,2','1,3'], h:null},
-  nodes:{dates:['10.06.2026','02.09.2026','28.10.2026'],
-    dims:[[70,73,null],[22,41,null],[20,35,null]], suv:['6,4','1,2','1,3'], h:[60,25,22]}
+    dims:[[47,121,95],[22,75,93],[17,59,93],[35,45,null]], suv:['11','1,2','1,3','1,1'], h:[95,93,93,93],
+    // как записано в протоколе, если порядок отличается
+    label:{3:'45 × 35'}, change:{3:'стабилизация (см. примечание)'}},
+  nodes:{dates:['10.06.2026','02.09.2026','28.10.2026','24.12.2026'],
+    dims:[[70,73,null],[22,41,null],[20,35,null],[14,36,null]], suv:['6,4','1,2','1,3','1,1'], h:[60,25,22,22],
+    label:{3:'36 × 14'}}
 };
-const COLS=[0xD85A30,0xBA7517,0x1D9E75];
+const COLS=[0xD85A30,0xBA7517,0x1D9E75,0x7F77DD];
+const LAST=COLS.length-1;
 const el=document.getElementById('view');
 const dark=matchMedia('(prefers-color-scheme: dark)').matches;
 const r=new THREE.WebGLRenderer({antialias:true,alpha:true});
@@ -82,14 +90,14 @@ const dl=new THREE.DirectionalLight(0xffffff,0.7);dl.position.set(150,200,250);s
 const root=new THREE.Group();scene.add(root);
 let content=new THREE.Group();root.add(content);
 let groups=[];
-const vis=[true,true,true];
+const vis=COLS.map(()=>true);
 
 function ellipsoid(sx,sy,sz,c,i){
   const out=new THREE.Group();
-  const mat=i===2?new THREE.MeshPhongMaterial({color:c,shininess:40})
-    :new THREE.MeshPhongMaterial({color:c,transparent:true,opacity:i===0?0.18:0.35,depthWrite:false});
+  const mat=i===LAST?new THREE.MeshPhongMaterial({color:c,shininess:40})
+    :new THREE.MeshPhongMaterial({color:c,transparent:true,opacity:[0.15,0.15,0.2][i],depthWrite:false});
   const m=new THREE.Mesh(new THREE.SphereGeometry(0.5,64,40),mat);m.scale.set(sx,sy,sz);out.add(m);
-  if(i!==2){const w=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.SphereGeometry(0.5,18,12)),
+  if(i!==LAST){const w=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.SphereGeometry(0.5,18,12)),
     new THREE.LineBasicMaterial({color:c,transparent:true,opacity:0.45}));w.scale.set(sx,sy,sz);out.add(w);}
   return out;
 }
@@ -111,12 +119,13 @@ function build(k){
   const tb=document.getElementById('tb');tb.innerHTML='';
   const v0=vol(...d.dims[0].map((v,j)=>v??d.h[0]));
   d.dims.forEach((x,i)=>{
-    const dims=x[2]==null?`${x[0]} × ${x[1]}`:`${x[0]} × ${x[1]} × ${x[2]}`;
+    const dims=d.label?.[i]??(x[2]==null?`${x[0]} × ${x[1]}`:`${x[0]} × ${x[1]} × ${x[2]}`);
     const v=vol(x[0],x[1],x[2]??d.h[i]);
     const vtxt=x[2]==null?'—':v.toFixed(0);
     let ch='—';
-    if(i>0){ if(x[2]==null){const a0=d.dims[0][0]*d.dims[0][1],a=x[0]*x[1];ch=`площадь −${Math.round((1-a/a0)*100)}%`;}
+    if(i>0){ if(x[2]==null){const a0=d.dims[0][0]*d.dims[0][1],a=x[0]*x[1];ch=`площадь −${Math.round((1-a/a0)*100)}% от исходной`;}
       else ch=`−${Math.round((1-v/v0)*100)}% от исходного`;}
+    ch=d.change?.[i]??ch;
     tb.insertAdjacentHTML('beforeend',`<tr><td><span class="dot" style="background:#${COLS[i].toString(16).padStart(6,'0')}"></span>${d.dates[i]}</td><td class="n">${dims}</td><td class="n">${vtxt}</td><td class="n">${ch}</td><td class="n">${d.suv[i]}</td></tr>`);
   });
   draw();
